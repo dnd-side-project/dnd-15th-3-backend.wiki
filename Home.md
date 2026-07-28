@@ -9,7 +9,8 @@ DND 15기 3조 백엔드 팀의 개발 문서입니다.
 | [[Git Flow]] | 브랜치 전략과 PR / 머지 규칙 |
 | [[Commit Convention]] | 커밋 메시지 작성 규칙 |
 | [[Code Convention]] | 코드 스타일 및 네이밍 규칙 |
-| [[Folder Structure]] | NestJS 폴다 구조와 모듈 설계 규칙 |
+| [[Folder Structure]] | NestJS 폴더 구조와 모듈 설계 규칙 |
+| [[Environment Variables]] | 환경 변수 설정과 zod 검증, mise 역할 분리 |
 
 ## 🚀 Quick Start
 
