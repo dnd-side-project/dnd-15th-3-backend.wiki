@@ -11,6 +11,7 @@ DND 15기 3조 백엔드 팀의 개발 문서입니다.
 | [[Code Convention]] | 코드 스타일 및 네이밍 규칙 |
 | [[Folder Structure]] | NestJS 폴더 구조와 모듈 설계 규칙 |
 | [[Environment Variables]] | 환경 변수 설정과 zod 검증, mise 역할 분리 |
+| [[Deployment]] | OCI k3s + ArgoCD GitOps 배포와 환경별 운영 규칙 |
 
 ## 🚀 Quick Start
 
