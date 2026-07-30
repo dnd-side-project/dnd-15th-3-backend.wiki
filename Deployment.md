@@ -51,7 +51,7 @@ deploy/k8s/overlays/main/          # main 환경 차이
 deploy/sealed-secrets.pub.pem      # Secret 암호화용 공개 인증서
 ```
 
-현재 readiness/liveness/startup probe는 `GET /healthz`를 사용한다. 새 기능이 시작 의존성(DB 등)을
+현재 readiness/liveness/startup probe는 `GET /health`를 사용한다. 새 기능이 시작 의존성(DB 등)을
 추가하면 health endpoint와 probe 기준도 함께 갱신한다.
 
 ## 시크릿
@@ -71,7 +71,7 @@ rm secret.plain.yaml
 ## 확인과 장애 전달
 
 - ArgoCD `dnd-viewer` 계정은 DND 앱과 로그만 read-only로 볼 수 있다.
-- 배포 후 `/healthz`가 `{"status":"ok"}`인지 확인한다.
+- 배포 후 `/health`가 `{"status":"ok"}`인지 확인한다.
 - `ImagePullBackOff`, `CrashLoopBackOff`, PVC Pending, Secret 누락은 ArgoCD 상태와 이벤트를
   첨부해 인프라 관리자에게 전달한다.
 - 앱을 멈추려면 Deployment replica 또는 CronJob suspend를 Git PR로 변경한다. UI에서 Delete/Sync하지 않는다.
