@@ -51,6 +51,8 @@ deploy/k8s/overlays/main/          # main 환경 차이
 deploy/sealed-secrets.pub.pem      # Secret 암호화용 공개 인증서
 ```
 
+배포된 앱은 `/api/docs`에서 Swagger UI를 제공한다. API 명세는 배포 후 해당 경로에서 확인한다.
+
 현재 readiness/liveness/startup probe는 다음 health endpoint를 사용한다.
 
 | 엔드포인트 | 용도 | 확인 항목 |
