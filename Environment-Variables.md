@@ -1,24 +1,27 @@
 # Environment Variables
 
-환경 변수는 **앱(`@nestjs/config` + zod)** 이 직접 로드·검증하고, **mise** 는 로컬 개발 인프라 설정만 담당합니다.
+환경 변수는 **앱(`@nestjs/config` + zod)** 이 직접 로드·검증하고, **mise** 는 환경별 `.env` 파일을 로드합니다.
 
 ## 역할 분리
 
 | 담당 | 역할 |
 | --- | --- |
-| 앱 (`@nestjs/config`) | `.env` 로드 + zod 검증. 실행 방법(Docker, 프로덕션 등)과 무관하게 동작 |
-| mise | 로컬 개발 인프라 설정(`PGDATA` 등)과 앱 밖 CLI 스크립트용 env 로드 |
+| 앱 (`@nestjs/config`) | `.env` 파일 로드 + zod 검증. 실행 방법(Docker, 프로덕션 등)과 무관하게 동작 |
+| mise | 로컬 개발 인프라 설정(`PGDATA` 등)과 환경별 `.env` 파일 로드 |
 
 ## 포트
 
-- `.env`의 `PORT` 값을 사용하며, 없으면 기본값 `3000`
-- `.env`는 gitignore 대상이므로 포트를 바꾸고 싶으면 각자 로컬 `.env`에서 변경
+- `.env` 파일의 `PORT` 값을 사용하며, 없으면 기본값 `3000`
+- 실제 값 파일은 gitignore 대상이므로 포트를 바꾸고 싶으면 환경별 `.env` 파일에서 변경
 
 ## 파일 구조
 
 ```
-.env                  # 실제 값 (gitignore 대상)
+.env.development      # development 실제 값 (gitignore 대상)
+.env.production       # production 실제 값 (gitignore 대상)
 .env.example          # 변수 목록 (커밋, 신규 팀원은 복사해서 사용)
+mise.toml             # development 환경 설정 (_.file = ".env.development")
+mise.production.toml  # production 환경 설정 (_.file = ".env.production")
 src/config/env.ts     # zod 스키마 + validateEnv 함수
 ```
 
@@ -39,11 +42,24 @@ const config = app.get(ConfigService) as ConfigService<Env, true>
 config.get('PORT', { infer: true }) // number
 ```
 
+## mise 환경별 실행
+
+```bash
+# development (default)
+mise run start:dev
+
+# production
+mise --env=production run start:dev
+```
+
+`mise`는 환경에 맞는 `.env` 파일을 로드하고, 앱은 그 값을 zod로 검증합니다.
+
 ## 새 환경 변수 추가하기
 
 1. `src/config/env.ts`의 `envSchema`에 필드 추가
 2. `.env.example`에 변수 추가
-3. 팀에 `.env` 갱신 공유
+3. 필요하면 `mise.toml` / `mise.production.toml`에도 참조 추가
+4. 팀에 `.env.development` / `.env.production` 갱신 공유
 
 ```typescript
 // src/config/env.ts
@@ -58,7 +74,46 @@ const envSchema = z.object({
 
 ## 현재 변수 목록
 
+### 앱
+
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
 | `NODE_ENV` | `development` | `development` / `test` / `production` |
 | `PORT` | `3000` | 서버 포트 |
+
+### Database
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `DB_HOST` | `localhost` | PostgreSQL 호스트 |
+| `DB_PORT` | `5432` | PostgreSQL 포트 |
+| `DB_USERNAME` | `postgres` | PostgreSQL 사용자 |
+| `DB_PASSWORD` | `''` | PostgreSQL 비밀번호 |
+| `DB_DATABASE` | `postgres` | PostgreSQL 데이터베이스 이름 |
+| `DB_SSL` | `false` | SSL 연결 사용 여부 |
+| `DB_SSL_CA` | — | SSL CA 인증서 (PEM 형식, `DB_SSL=true`일 때 사용) |
+| `DB_SYNCHRONIZE` | `true` | TypeORM synchronize 활성화 여부. 원격 managed DB 사용 시 `false` 권장 |
+
+### OCI Object Storage (S3 compatible)
+
+| 변수 | 기본값 | 설명 |
+| --- | --- | --- |
+| `OCI_REGION` | `ap-hyderabad-1` | OCI Object Storage 리전 |
+| `OCI_NAMESPACE` | — | OCI Object Storage namespace (production 필수) |
+| `OCI_S3_ACCESS_KEY` | — | S3 compatible access key (production 필수) |
+| `OCI_S3_SECRET_KEY` | — | S3 compatible secret key (production 필수) |
+| `OCI_BUCKET_NAME_DEV` | `momo-bucket-dev` | development 버킷 이름 |
+| `OCI_BUCKET_NAME_PROD` | `momo-bucket-prod` | production 버킷 이름 |
+| `OCI_S3_ENDPOINT` | — | S3 endpoint. 비어 있으면 `https://<namespace>.compat.objectstorage.<region>.oraclecloud.com`로 자동 조립 |
+
+## Production 필수 변수
+
+`NODE_ENV=production`일 때 다음 변수는 비어 있으면 zod 검증에서 실패합니다.
+
+- `DB_USERNAME`
+- `DB_PASSWORD`
+- `DB_DATABASE`
+- `OCI_NAMESPACE`
+- `OCI_S3_ACCESS_KEY`
+- `OCI_S3_SECRET_KEY`
+- `OCI_S3_ENDPOINT`
