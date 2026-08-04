@@ -24,6 +24,73 @@
 
 기능 브랜치는 `develop`으로 PR을 보내고, 검증된 `develop`은 `main`으로 PR을 보낸다.
 
+### GitOps 배포 구조
+
+```mermaid
+flowchart LR
+    infra["atlas-infra<br/>main"]
+    backend["dnd-15th-3-backend<br/>develop / main"]
+    appConfig["deploy/argocd<br/>Application definitions"]
+    devOverlay["deploy/k8s/overlays/develop"]
+    prodOverlay["deploy/k8s/overlays/main"]
+    ghcr["GHCR<br/>linux/arm64 image"]
+
+    root["Argo CD Application: apps"]
+    pointer["Argo CD Application: dnd-15th-3"]
+    devApp["Application: dnd-15th-3-dev"]
+    prodApp["Application: dnd-15th-3-prod"]
+    updater["Image Updater<br/>develop only"]
+
+    devNamespace["Namespace: dnd-15th-3-dev<br/>momo-dev.jinmu.me"]
+    prodNamespace["Namespace: dnd-15th-3<br/>momo.jinmu.me"]
+
+    infra -->|root App of Apps| root
+    root -->|creates| pointer
+    pointer -->|reads deploy/argocd| appConfig
+    appConfig -->|defines| devApp
+    appConfig -->|defines| prodApp
+    devApp -->|reads| devOverlay
+    prodApp -->|reads| prodOverlay
+    devOverlay -->|sync and selfHeal| devNamespace
+    prodOverlay -->|sync and selfHeal| prodNamespace
+    backend -->|push and workflow| ghcr
+    ghcr -->|new develop tag| updater
+    updater -->|live image parameter| devApp
+```
+
+### 런타임 및 데이터 흐름
+
+```mermaid
+flowchart TB
+    client["Client"]
+    cloudflare["Cloudflare Edge<br/>momo-dev.jinmu.me / momo.jinmu.me"]
+    tunnel["Cloudflare Tunnel<br/>cloudflared"]
+    traefik["Traefik<br/>NodePort 30080"]
+    ingress["Ingress: momo-api<br/>path /"]
+    apiService["Service: momo-api<br/>port 80 → 3000"]
+    api["Deployment: momo-api<br/>1 replica per environment<br/>dnd-15th-3-dev / dnd-15th-3"]
+    dbService["Service: momo-postgres<br/>port 5432"]
+    postgres["StatefulSet: momo-postgres<br/>1 replica"]
+    pvc["local-path PVC<br/>dev 5Gi / prod 10Gi"]
+    backup["CronJob: momo-postgres-backup<br/>04:00 KST"]
+    objectStorage["OCI Object Storage<br/>PostgreSQL dump"]
+
+    client --> cloudflare
+    cloudflare -->|public hostname route| tunnel
+    tunnel -->|HTTP to node port| traefik
+    traefik --> ingress
+    ingress --> apiService
+    apiService --> api
+    api --> dbService
+    dbService --> postgres
+    postgres --> pvc
+    backup --> dbService
+    backup --> objectStorage
+```
+
+현재 API와 PostgreSQL은 각 환경에서 1 replica로 실행된다. API replica를 늘려도
+PostgreSQL은 단일 인스턴스이므로 전체 구조가 고가용성이 되는 것은 아니다.
+
 ## 배포 흐름
 
 ```text
@@ -57,14 +124,12 @@ deploy/sealed-secrets.pub.pem      # Secret 암호화용 공개 인증서
 
 | 엔드포인트 | 용도 | 확인 항목 |
 | --- | --- | --- |
-| `GET /health` | App level 종합 상태 | DB + OCI Storage |
+| `GET /health` | App level 종합 상태 | Startup/readiness probe, DB + OCI Storage |
 | `GET /health/live` | Liveness probe | 프로세스 생존 |
-| `GET /health/ready` | Readiness probe | DB + OCI Storage |
-| `GET /health/startup` | Startup probe | 프로세스 생존 |
 
-`liveness`와 `startup`은 외부 의존성 장애로 인해 Pod가 재시작되는 것을 방지하기 위해
-프로세스 생존 여부만 확인한다. `readiness`는 트래픽 수신 가능 여부를 판단하므로 DB와
-OCI Storage 연결 상태를 함께 확인한다.
+Kubernetes의 `startup`과 `readiness` probe는 `/health`, `liveness` probe는 `/health/live`를
+사용한다. `/health`는 DB와 OCI Storage 연결 상태를 함께 확인하고, `/health/live`는
+프로세스 생존 여부만 확인한다.
 
 새 기능이 시작 의존성(DB 등)을 추가하면 `readiness`와 `/health` 기준도 함께 갱신한다.
 
