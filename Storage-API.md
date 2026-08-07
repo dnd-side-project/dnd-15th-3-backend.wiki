@@ -31,7 +31,8 @@ OCI Object Storage의 **S3 호환 API**를 기반으로 파일을 저장합니�
 | --- | --- | --- |
 | `POST` | `/storage/upload-url` | 업로드용 pre-signed PUT URL 발급 |
 | `POST` | `/storage/download-url` | 다운로드용 pre-signed GET URL 발급 |
-| `GET` | `/storage/public-url/:key` | 공개 객체의 직접 URL 조회 |
+| `POST` | `/storage/public-url` | 공개 객체의 직접 URL 조회 |
+| `DELETE` | `/storage/objects` | 객체 삭제 (204 No Content) |
 
 ## 업로드 Flow
 
@@ -90,10 +91,14 @@ curl -X POST https://momo.jinmu.me/storage/download-url \
 
 ### 공개 파일
 
-버킷이나 객체가 public으로 설정되어 있으면 `/storage/public-url/:key`로 직접 URL을 조회할 수 있습니다.
+버킷이나 객체가 public으로 설정되어 있으면 `/storage/public-url`로 직접 URL을 조회할 수 있습니다.
 
 ```bash
-curl https://momo.jinmu.me/storage/public-url/profiles/123/avatar.png
+curl -X POST https://momo.jinmu.me/storage/public-url \
+  -H "Content-Type: application/json" \
+  -d '{
+    "key": "profiles/123/avatar.png"
+  }'
 ```
 
 ```json
@@ -102,6 +107,18 @@ curl https://momo.jinmu.me/storage/public-url/profiles/123/avatar.png
   "bucket": "momo-bucket-dev",
   "key": "profiles/123/avatar.png"
 }
+```
+
+## 삭제 Flow
+
+서버에 설정된 자격 증명으로 객체를 삭제합니다. 성공 시 `204 No Content`를 반환합니다.
+
+```bash
+curl -X DELETE https://momo.jinmu.me/storage/objects \
+  -H "Content-Type: application/json" \
+  -d '{
+    "key": "profiles/123/avatar.png"
+  }'
 ```
 
 ## URL 만료 시간
