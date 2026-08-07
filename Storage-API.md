@@ -38,7 +38,7 @@ OCI Object Storage의 **S3 호환 API**를 기반으로 파일을 저장합니�
 ### 1. 백엔드에서 upload URL 요청
 
 ```bash
-curl -X POST https://api.momo.jinmu.me/storage/upload-url \
+curl -X POST https://momo.jinmu.me/storage/upload-url \
   -H "Content-Type: application/json" \
   -d '{
     "key": "profiles/123/avatar.png",
@@ -72,7 +72,7 @@ curl -X PUT "$UPLOAD_URL" \
 ### 비공개 파일
 
 ```bash
-curl -X POST https://api.momo.jinmu.me/storage/download-url \
+curl -X POST https://momo.jinmu.me/storage/download-url \
   -H "Content-Type: application/json" \
   -d '{
     "key": "profiles/123/avatar.png",
@@ -93,7 +93,7 @@ curl -X POST https://api.momo.jinmu.me/storage/download-url \
 버킷이나 객체가 public으로 설정되어 있으면 `/storage/public-url/:key`로 직접 URL을 조회할 수 있습니다.
 
 ```bash
-curl https://api.momo.jinmu.me/storage/public-url/profiles/123/avatar.png
+curl https://momo.jinmu.me/storage/public-url/profiles/123/avatar.png
 ```
 
 ```json
@@ -128,7 +128,7 @@ Storage 동작에 필요한 환경 변수는 [[Environment Variables]]를 참조
 배포된 앱에서 Swagger UI로 Storage API를 확인할 수 있습니다.
 
 ```
-https://api.momo.jinmu.me/api/docs
+https://momo.jinmu.me/api/docs
 ```
 
 로컬 개발 시:
