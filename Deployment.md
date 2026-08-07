@@ -20,7 +20,7 @@
 | Git branch | k3s namespace | Kustomize overlay | API hostname | 용도 |
 | --- | --- | --- | --- | --- |
 | `develop` | `dnd-15th-3-dev` | `deploy/k8s/overlays/develop` | `momo-dev.jinmu.me` | 팀 통합 개발 환경 |
-| `main` | `dnd-15th-3` | `deploy/k8s/overlays/main` | `momo.jinmu.me` | 안정 배포 환경 |
+| `main` | `dnd-15th-3-prod` | `deploy/k8s/overlays/main` | `momo.jinmu.me` | 안정 배포 환경 |
 
 기능 브랜치는 `develop`으로 PR을 보내고, 검증된 `develop`은 `main`으로 PR을 보낸다.
 
@@ -42,7 +42,7 @@ flowchart LR
     updater["Image Updater<br/>develop only"]
 
     devNamespace["Namespace: dnd-15th-3-dev<br/>momo-dev.jinmu.me"]
-    prodNamespace["Namespace: dnd-15th-3<br/>momo.jinmu.me"]
+    prodNamespace["Namespace: dnd-15th-3-prod<br/>momo.jinmu.me"]
 
     infra -->|root App of Apps| root
     root -->|creates| pointer
@@ -68,7 +68,7 @@ flowchart TB
     traefik["Traefik<br/>NodePort 30080"]
     ingress["Ingress: momo-api<br/>path /"]
     apiService["Service: momo-api<br/>port 80 → 3000"]
-    api["Deployment: momo-api<br/>1 replica per environment<br/>dnd-15th-3-dev / dnd-15th-3"]
+    api["Deployment: momo-api<br/>1 replica per environment<br/>dnd-15th-3-dev / dnd-15th-3-prod"]
     dbService["Service: momo-postgres<br/>port 5432"]
     postgres["StatefulSet: momo-postgres<br/>1 replica"]
     pvc["local-path PVC<br/>dev 5Gi / prod 10Gi"]
