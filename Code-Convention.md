@@ -10,7 +10,10 @@
 | `pnpm lint:fix` | Biome 검사 + 자동 수정 |
 | `pnpm format` | 포맷팅만 적용 |
 | `pnpm typecheck` | TypeScript 타입 검사 |
-| `pnpm ci` | lint + typecheck + test 전부 실행 (CI와 동일) |
+| `pnpm run ci` | lint + typecheck + test 전부 실행 (CI와 동일) |
+
+> ⚠️ 반드시 `pnpm run ci`로 실행해야 합니다. `pnpm ci`는 pnpm 내장 명령어(clean install)가
+> 실행되어 검증이 전혀 동작하지 않습니다.
 
 ## 포맷 규칙
 
