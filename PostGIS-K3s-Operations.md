@@ -142,6 +142,55 @@ Alertmanager는 `dnd-15th-3-dev|prod` namespace의 `warning`과 `critical`만 Gm
 | `MomoMigrationJobFailed` | critical | 백엔드 팀 | ArgoCD PreSync history와 migration log 확인 |
 | `MomoPostgresBackupJobFailed` | warning | 인프라 관리자 | dump/upload log, Object Storage와 credential 확인 |
 
+전용 Momo Job 알림이 Gmail 대응의 기준이다. kube-prometheus-stack의 기본 `KubeJobFailed`는
+Prometheus에서 원본 상태를 계속 보여 주지만, 전용 알림이 있는 PostgreSQL backup과 dev migration에
+대해서는 중복 메일을 보내지 않는다. 그 밖의 Job과 prod migration의 기본 실패 경고는 계속 Gmail로
+전달한다.
+
+### 실패 Job 조사와 정리
+
+실패 Job은 자동 TTL로 삭제하지 않고 CronJob의 `failedJobsHistoryLimit: 3` 범위에서 보존한다. 알림에
+표시된 namespace와 Job 이름으로 상태와 Pod를 먼저 확인한다.
+
+```sh
+namespace=dnd-15th-3-dev
+job=momo-postgres-backup-SCHEDULE_ID
+
+kubectl -n "$namespace" get job "$job" -o wide
+kubectl -n "$namespace" describe job "$job"
+kubectl -n "$namespace" get pods -l "job-name=$job" -o wide
+```
+
+backup Job은 재시도로 Pod가 여러 개 생길 수 있다. 위 목록의 각 실패 Pod에 대해 `dump` init
+container와 `upload` container 로그를 따로 확인한다. init container가 실패하면 `upload`는 시작되지
+않았을 수 있다.
+
+```sh
+pod=FAILED_BACKUP_POD
+kubectl -n "$namespace" logs "$pod" -c dump --timestamps
+kubectl -n "$namespace" logs "$pod" -c upload --timestamps
+```
+
+migration은 ArgoCD operation history와 남아 있는 Hook Pod의 `migration` 로그를 함께 확인한다.
+
+```sh
+namespace=dnd-15th-3-dev
+job=momo-api-migration
+kubectl -n "$namespace" get pods -l "job-name=$job" -o wide
+kubectl -n "$namespace" logs job/"$job" -c migration --timestamps
+```
+
+환경, 실패 시각, Job/Pod 상태, 실패 container 로그, backup이면 OCI Object Storage의 최신 객체를
+기록한다. 원인을 확인하고 다음 실행 또는 수동 검증이 성공한 뒤에만 해당 **실패 Job**을 삭제한다.
+CronJob, 성공 Job, StatefulSet, PVC는 삭제하지 않는다.
+
+```sh
+kubectl -n "$namespace" delete job "$job"
+```
+
+삭제 후 해당 `KubeJobFailed`가 Prometheus에서 사라지고 새로운 Momo 전용 firing 알림이 없는지
+확인한다.
+
 메일 수신자는 인프라 관리자가 운영한다. SMTP 앱 비밀번호는 `monitoring` namespace의
 `alertmanager-gmail` Secret `app-password` 키로만 관리하고 Wiki, 평문 파일, Git 기록에 남기지
 않는다. 메일 장애가 나도 애플리케이션 배포는 유지되며 Alertmanager가 재시도한다. 현재 알림은
