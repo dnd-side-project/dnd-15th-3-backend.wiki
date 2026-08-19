@@ -46,25 +46,39 @@ config.get('PORT', { infer: true }) // number
 mise 셸 활성화(`mise activate`) 상태에서 디렉토리에 진입하면 `.env.development`가
 자동으로 로드되고, 앱은 `process.env`와 `.env`를 읽어 zod로 검증합니다.
 
-개발 서버는 dev 클러스터의 PostgreSQL에 port-forward로 붙여서 실행합니다.
+개발은 기본적으로 로컬 PostGIS 데이터베이스로 실행합니다.
+
+```bash
+# 로컬 데이터베이스 시작/중지 (PostGIS, 127.0.0.1:15432)
+pnpm db:start
+pnpm db:stop
+
+# 스키마 생성 (최초 1회)
+pnpm migration:run
+
+# 개발 서버 (watch 모드)
+pnpm start:dev
+```
+
+> `compose.yaml`이 `.env.example`의 `DB_*` 기본값과 동일한 `127.0.0.1:15432`로
+> PostGIS를 실행하므로 추가 설정이 필요 없습니다. Docker Desktop 또는 OrbStack이
+> 실행 중이어야 합니다.
+> `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로, `.env.example`을
+> 복사한 뒤 최소한 리전 값은 채워야 합니다.
+
+실데이터 디버깅이 필요할 때는 로컬 API를 dev 클러스터 DB에 붙여서 실행할 수 있습니다.
 
 ```bash
 # 클러스터 접속 확인 (kubectl·kubeconfig·권한)
 mise run cluster-check
 
-# 개발 서버 (watch 모드, dev 클러스터 DB 연결)
+# 개발 서버 (dev 클러스터 DB 연결, watch 모드)
 mise run dev-api
-
-# DB 터널만 필요할 때 (127.0.0.1:15432)
-mise run db-forward-dev
 ```
 
-> `mise run dev-api`는 DB 자격증명을 클러스터 Secret(`momo-postgres-auth`)에서 읽어
-> 환경 변수로 주입하므로 `.env.development`에 `DB_*` 값을 채울 필요가 없습니다.
-> kubeconfig는 인프라 관리자에게 받아 `~/.kube/config`로 저장하고, 팀 Tailscale
-> 네트워크에 연결되어 있어야 합니다.
-> `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로, `.env.example`을
-> 복사한 뒤 최소한 리전 값은 채워야 합니다.
+> 클러스터 연결 모드에서는 DB 자격증명을 클러스터 Secret(`momo-postgres-auth`)에서 읽어
+> 환경 변수로 주입합니다. kubeconfig는 인프라 관리자에게 받아 `~/.kube/config`로
+> 저장하고, 팀 Tailscale 네트워크에 연결되어 있어야 합니다.
 
 ## 새 환경 변수 추가하기
 
@@ -98,11 +112,11 @@ const envSchema = z.object({
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
-| `DB_HOST` | `localhost` | PostgreSQL 호스트 |
-| `DB_PORT` | `5432` | PostgreSQL 포트 |
-| `DB_USERNAME` | `postgres` | PostgreSQL 사용자. 클러스터 연결 모드(`mise run dev-api`)에서는 클러스터 Secret에서 자동 주입 |
-| `DB_PASSWORD` | `''` | PostgreSQL 비밀번호. 클러스터 연결 모드에서는 클러스터 Secret에서 자동 주입 |
-| `DB_DATABASE` | `postgres` | PostgreSQL 데이터베이스 이름. 클러스터 연결 모드에서는 클러스터 Secret에서 자동 주입 |
+| `DB_HOST` | `localhost` | PostgreSQL 호스트. `.env.example`은 로컬 개발 기본값 `127.0.0.1` 사용 |
+| `DB_PORT` | `5432` | PostgreSQL 포트. `.env.example`은 로컬 개발 기본값 `15432` 사용 |
+| `DB_USERNAME` | `postgres` | PostgreSQL 사용자. 로컬 개발 DB(compose) 기본 사용자 |
+| `DB_PASSWORD` | `''` | PostgreSQL 비밀번호. 로컬 개발 기본값 `momo` (compose 기본값과 일치) |
+| `DB_DATABASE` | `postgres` | PostgreSQL 데이터베이스 이름. 로컬 개발 기본값 `momo` (compose 기본값과 일치) |
 | `DB_SSL` | `false` | SSL 연결 사용 여부 |
 | `DB_SSL_CA` | — | SSL CA 인증서 (PEM 형식, `DB_SSL=true`일 때 사용) |
 | `DB_SYNCHRONIZE` | `false` | TypeORM synchronize 활성화 여부. 클러스터/공유 DB에서는 절대 `true` 금지 |
