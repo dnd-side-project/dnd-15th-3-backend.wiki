@@ -24,21 +24,14 @@ DND 15기 3조 백엔드 팀의 개발 문서입니다.
 # 최초 환경 세팅 (툴체인 + 의존성 설치, kubectl 포함)
 mise run setup
 
-# 환경 변수 파일 준비 (최초 1회, 값 채우기)
-cp .env.example .env.development
-
-# 로컬 데이터베이스 시작 (PostGIS)
-pnpm db:start
-
-# 스키마 생성 (최초 1회)
-pnpm migration:run
-
-# 개발 서버 실행 (watch 모드)
-pnpm start:dev
+# 개발 모드 시작 (로컬 DB + migration + API, 여러 번 실행해도 안전)
+mise run dev
 ```
 
-> 개발은 기본적으로 로컬 PostGIS 데이터베이스(`127.0.0.1:15432`)로 실행하므로 클러스터 접근이 필요 없습니다.
-> `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로 `.env.development`에 최소한 리전은 채워야 합니다.
+> `mise run dev`는 Docker 확인, `.env.development` 자동 생성(`.env.example`에서 복사),
+> 로컬 PostGIS 데이터베이스(`127.0.0.1:15432`) 기동, pending migration 실행,
+> API 부팅을 순서대로 처리합니다. 클러스터 접근이 필요 없습니다.
+> 외부 서비스 키(Kakao, Google, OCI)가 필요하면 `.env.development`에 채웁니다.
 > 실데이터 디버깅이 필요할 때는 `mise run cluster-check` 후 `mise run dev-api`로
 > 로컬 API를 dev 클러스터 DB에 붙일 수 있습니다 (kubeconfig + Tailscale 필요).
 > 자세한 내용은 [[Environment Variables]]를 참고하세요.

@@ -46,7 +46,18 @@ config.get('PORT', { infer: true }) // number
 mise 셸 활성화(`mise activate`) 상태에서 디렉토리에 진입하면 `.env.development`가
 자동으로 로드되고, 앱은 `process.env`와 `.env`를 읽어 zod로 검증합니다.
 
-개발은 기본적으로 로컬 PostGIS 데이터베이스로 실행합니다.
+개발 모드 시작은 한 줄입니다.
+
+```bash
+# 개발 모드 (로컬 DB 기동 + pending migration + API watch 모드)
+mise run dev   # 또는 pnpm dev
+```
+
+> `mise run dev`는 Docker 확인 → `.env.development` 자동 생성 → 로컬 PostGIS 기동 →
+> migration → API 부팅을 처리하며, 여러 번 실행해도 안전합니다(각 단계가 멱등).
+> Docker Desktop 또는 OrbStack이 실행 중이어야 합니다.
+
+개별 단계가 필요할 때는 분리해서 실행할 수 있습니다.
 
 ```bash
 # 로컬 데이터베이스 시작/중지 (PostGIS, 127.0.0.1:15432)
@@ -59,12 +70,6 @@ pnpm migration:run
 # 개발 서버 (watch 모드)
 pnpm start:dev
 ```
-
-> `compose.yaml`이 `.env.example`의 `DB_*` 기본값과 동일한 `127.0.0.1:15432`로
-> PostGIS를 실행하므로 추가 설정이 필요 없습니다. Docker Desktop 또는 OrbStack이
-> 실행 중이어야 합니다.
-> `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로, `.env.example`을
-> 복사한 뒤 최소한 리전 값은 채워야 합니다.
 
 실데이터 디버깅이 필요할 때는 로컬 API를 dev 클러스터 DB에 붙여서 실행할 수 있습니다.
 
