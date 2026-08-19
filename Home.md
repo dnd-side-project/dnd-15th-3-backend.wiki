@@ -19,25 +19,24 @@ DND 15기 3조 백엔드 팀의 개발 문서입니다.
 ## 🚀 Quick Start
 
 ```bash
-# 최초 환경 세팅 (툴체인 + 의존성 설치 + 로컬 DB 초기화)
+# 최초 환경 세팅 (툴체인 + 의존성 설치, kubectl 포함)
 mise run setup
 
 # 환경 변수 파일 준비 (최초 1회, 값 채우기)
 cp .env.example .env.development
 
-# 로컬 DB 시작
-pnpm db:start
+# 개발 클러스터 접속 준비 (최초 1회)
+# 1. 인프라 관리자에게 kubeconfig를 받아 ~/.kube/config 로 저장
+# 2. 팀 Tailscale 네트워크 연결 (API 서버 도달 경로)
 
-# DB role과 앱 DB 생성 (최초 1회, .env.example 기준값)
-createuser -h /tmp postgres
-createdb -h /tmp -O postgres momo
+# 클러스터 접속 확인 (kubectl·kubeconfig·권한)
+mise run cluster-check
 
-# 개발 서버 실행 (watch 모드)
-pnpm start:dev
+# 개발 서버 실행 (dev 클러스터 DB에 port-forward 연결, watch 모드)
+mise run dev-api
 ```
 
-> `createuser` / `createdb`는 mise가 설치한 PostgreSQL 17의 커맨드이므로 mise 셸 활성화 상태에서 실행해야 합니다.
-> `initdb`는 OS 사용자명의 superuser만 만들기 때문에, 이 단계를 건너뛰면
-> `role "postgres" does not exist` / `database "momo" does not exist` 에러로 부팅에 실패합니다.
+> 개발은 dev 클러스터의 PostgreSQL에 붙여서 실행합니다. DB 자격증명은 클러스터 Secret에서
+> 자동으로 주입되므로 `.env.development`에 DB 값을 채울 필요가 없습니다.
 > `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로 `.env.development`에 최소한 리전은 채워야 합니다.
 > 자세한 내용은 [[Environment Variables]]를 참고하세요.

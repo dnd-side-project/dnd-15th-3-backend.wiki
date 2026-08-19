@@ -7,7 +7,7 @@
 | 담당 | 역할 |
 | --- | --- |
 | 앱 (`@nestjs/config`) | `.env` 파일 + `process.env` 로드 후 zod 검증. 실행 방법(Docker, 프로덕션 등)과 무관하게 동작 |
-| mise | 셸 활성화 시 `.env.development` 자동 로드, 로컬 개발 인프라(PostgreSQL, Redis) 실행 task 제공 |
+| mise | 셸 활성화 시 `.env.development` 자동 로드, 툴체인(Node, pnpm, kubectl 등) 설치와 개발 task 제공 |
 
 ## 포트
 
@@ -46,22 +46,23 @@ config.get('PORT', { infer: true }) // number
 mise 셸 활성화(`mise activate`) 상태에서 디렉토리에 진입하면 `.env.development`가
 자동으로 로드되고, 앱은 `process.env`와 `.env`를 읽어 zod로 검증합니다.
 
+개발 서버는 dev 클러스터의 PostgreSQL에 port-forward로 붙여서 실행합니다.
+
 ```bash
-# 로컬 PostgreSQL 시작/중지
-pnpm db:start
-pnpm db:stop
+# 클러스터 접속 확인 (kubectl·kubeconfig·권한)
+mise run cluster-check
 
-# DB role과 앱 DB 생성 (최초 1회, .env.example 기준값)
-createuser -h /tmp postgres
-createdb -h /tmp -O postgres momo
+# 개발 서버 (watch 모드, dev 클러스터 DB 연결)
+mise run dev-api
 
-# 개발 서버 (watch 모드)
-pnpm start:dev
+# DB 터널만 필요할 때 (127.0.0.1:15432)
+mise run db-forward-dev
 ```
 
-> `mise run setup`의 `db-init`은 OS 사용자명의 superuser만 생성합니다. 위 `createuser` /
-> `createdb` 단계를 건너뛰면 `role "postgres" does not exist` /
-> `database "momo" does not exist` 에러로 부팅에 실패합니다.
+> `mise run dev-api`는 DB 자격증명을 클러스터 Secret(`momo-postgres-auth`)에서 읽어
+> 환경 변수로 주입하므로 `.env.development`에 `DB_*` 값을 채울 필요가 없습니다.
+> kubeconfig는 인프라 관리자에게 받아 `~/.kube/config`로 저장하고, 팀 Tailscale
+> 네트워크에 연결되어 있어야 합니다.
 > `OCI_REGION`이 비어 있어도 S3Client 초기화 에러로 부팅에 실패하므로, `.env.example`을
 > 복사한 뒤 최소한 리전 값은 채워야 합니다.
 
@@ -99,12 +100,12 @@ const envSchema = z.object({
 | --- | --- | --- |
 | `DB_HOST` | `localhost` | PostgreSQL 호스트 |
 | `DB_PORT` | `5432` | PostgreSQL 포트 |
-| `DB_USERNAME` | `postgres` | PostgreSQL 사용자. 로컬에서는 같은 이름의 role을 `createuser`로 생성해야 함 |
-| `DB_PASSWORD` | `''` | PostgreSQL 비밀번호 |
-| `DB_DATABASE` | `postgres` | PostgreSQL 데이터베이스 이름. `.env.example`은 로컬 개발용으로 `momo` 사용하며, 같은 이름의 DB를 `createdb`로 생성해야 함 |
+| `DB_USERNAME` | `postgres` | PostgreSQL 사용자. 클러스터 연결 모드(`mise run dev-api`)에서는 클러스터 Secret에서 자동 주입 |
+| `DB_PASSWORD` | `''` | PostgreSQL 비밀번호. 클러스터 연결 모드에서는 클러스터 Secret에서 자동 주입 |
+| `DB_DATABASE` | `postgres` | PostgreSQL 데이터베이스 이름. 클러스터 연결 모드에서는 클러스터 Secret에서 자동 주입 |
 | `DB_SSL` | `false` | SSL 연결 사용 여부 |
 | `DB_SSL_CA` | — | SSL CA 인증서 (PEM 형식, `DB_SSL=true`일 때 사용) |
-| `DB_SYNCHRONIZE` | `false` | TypeORM synchronize 활성화 여부. `.env.example`은 로컬 개발용으로 `true` 설정. 클러스터/공유 DB에서는 절대 `true` 금지 |
+| `DB_SYNCHRONIZE` | `false` | TypeORM synchronize 활성화 여부. 클러스터/공유 DB에서는 절대 `true` 금지 |
 
 ### OCI Object Storage (S3 compatible)
 
