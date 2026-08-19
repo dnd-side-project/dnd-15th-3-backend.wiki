@@ -1,13 +1,13 @@
 # PostGIS / k3s Operations
 
-dev 환경의 Momo PostgreSQL은 **PostgreSQL 17 + PostGIS 3.5.7 `linux/arm64` 이미지**로 k3s에서
-실행한다. prod는 backup/restore 리허설 전까지 `postgres:17-alpine`을 유지하며, prod PostGIS
-이미지·migration·`develop → main` 승격은 이 문서의 현재 범위가 아니다.
+dev와 prod의 Momo PostgreSQL은 **PostgreSQL 17 + PostGIS 3.5.7 `linux/arm64` 이미지**로 k3s에서
+실행한다. prod는 2026-08-19 최신 백업의 격리 restore 리허설을 통과한 뒤 승격했으며, 두 환경 모두
+동일한 고정 GHCR digest를 사용한다.
 
 노드 주소, SSH 계정, registry credential, DB 비밀번호, Gmail 앱 비밀번호는 이 문서에 기록하지
 않는다.
 
-## dev 운영 계약
+## 운영 계약
 
 | 항목 | 정상 조건 |
 | --- | --- |
@@ -15,9 +15,9 @@ dev 환경의 Momo PostgreSQL은 **PostgreSQL 17 + PostGIS 3.5.7 `linux/arm64` �
 | 데이터베이스 | PostgreSQL 17 |
 | 공간 확장 | 이미지에 PostGIS 3.5.7이 있고 DB에 `postgis` extension이 활성화됨 |
 | 이미지 배포 | 검증된 GHCR digest 사용, `latest` 금지 |
-| migration | dev ArgoCD Sync의 `PreSync` Hook으로 실행 |
+| migration | 각 환경 ArgoCD Sync의 `PreSync` Hook으로 실행 |
 | 데이터 | StatefulSet을 재생성해도 기존 PVC 유지 |
-| 애플리케이션 상태 | `/health`가 `200`, `database`·`postgis`·`storage`가 `up` |
+| 애플리케이션 상태 | `/health`의 `database`·`postgis`, `/health/storage`의 `storage`가 `up` |
 
 PostGIS 이미지로 Pod를 실행하는 것과 DB에서 extension을 활성화하는 것은 별개다. 이미지 안에
 extension 파일이 있어도 migration의 `CREATE EXTENSION IF NOT EXISTS postgis`가 실행되지 않으면
@@ -25,10 +25,11 @@ extension 파일이 있어도 migration의 `CREATE EXTENSION IF NOT EXISTS postg
 
 ## 배포와 migration 확인
 
-dev 애플리케이션 Sync가 시작되면 `momo-api-migration` Job이 `PreSync` 단계에서 먼저 실행된다.
+각 환경의 애플리케이션 Sync가 시작되면 `momo-api-migration` Job이 `PreSync` 단계에서 먼저 실행된다.
 TypeORM은 이미 기록된 migration을 건너뛰므로 동일 release를 다시 Sync해도 안전해야 한다.
 
-1. ArgoCD의 `dnd-15th-3-dev` Application에서 최신 Sync operation을 연다.
+1. ArgoCD의 `dnd-15th-3-dev` 또는 `dnd-15th-3-prod` Application에서 최신 Sync
+   operation을 연다.
 2. `PreSync` 단계의 `momo-api-migration`이 `Succeeded`인지 확인한다.
 3. 실패하면 Hook 로그와 DB 연결/extension 오류를 확인하고 API rollout을 진행하지 않는다.
 4. 성공한 Hook은 `HookSucceeded` 정책으로 자동 삭제될 수 있다. 현재 Job 목록에 없다는 이유로
@@ -37,8 +38,9 @@ TypeORM은 이미 기록된 migration을 건너뛰므로 동일 release를 다�
 read-only Kubernetes 권한이 있으면 실패한 Hook이 남아 있는 동안 다음 정보도 수집한다.
 
 ```sh
-kubectl -n dnd-15th-3-dev get job,pod
-kubectl -n dnd-15th-3-dev logs job/momo-api-migration
+namespace=dnd-15th-3-dev # prod는 dnd-15th-3-prod
+kubectl -n "$namespace" get job,pod
+kubectl -n "$namespace" logs job/momo-api-migration
 ```
 
 ## 장애가 전파되는 방식
@@ -49,7 +51,7 @@ k3s 노드의 외부 DNS 또는 registry 접근 실패
   → PostgreSQL Pod ImagePullBackOff
   → migration 또는 API DB readiness 실패
   → API Pod NotReady / Service EndpointSlice 유실
-  → momo-dev.jinmu.me 503
+  → momo-dev.jinmu.me 또는 momo.jinmu.me 503
 ```
 
 팀원은 장애 중 StatefulSet, PVC를 삭제하거나 ArgoCD에서 강제 Sync하지 않는다. 특히 PVC 삭제는
@@ -103,7 +105,7 @@ PostgreSQL 이미지로 되돌리거나 삭제하지 않는다.
 
 ## 복구 검증
 
-아래 검사가 모두 통과해야 dev 복구 완료로 판단한다.
+아래 검사가 모두 통과해야 해당 환경의 복구 완료로 판단한다.
 
 ```sh
 # Kubernetes 상태
@@ -118,14 +120,17 @@ psql "$DATABASE_URL" -c "SELECT count(*) FROM typeorm_migrations;"
 psql "$DATABASE_URL" -c "SELECT ST_DWithin(ST_SetSRID(ST_MakePoint(127.0, 37.5), 4326)::geography, ST_SetSRID(ST_MakePoint(127.001, 37.5), 4326)::geography, 1000);"
 
 # 사용자 경로
-curl -fsS https://momo-dev.jinmu.me/health
+base_url=https://momo-dev.jinmu.me # prod는 https://momo.jinmu.me
+curl -fsS "$base_url/health"
+curl -fsS "$base_url/health/storage"
 ```
 
 - PostgreSQL, API, Worker Pod가 모두 `Ready`다.
 - API Service의 EndpointSlice에 Ready endpoint가 있다.
 - `postgis_lib_version()`이 `3.5.7`을 반환한다.
 - TypeORM migration 기록이 3개 이상이고 공간 쿼리가 `true`다.
-- `/health`가 `200`이고 `database`, `postgis`, `storage`가 모두 `up`이다.
+- `/health`의 `database`·`postgis`와 `/health/storage`의 `storage`가 모두
+  `up`이다.
 - `info.postgis.version`과 `details.postgis.version`에 설치 버전이 표시된다.
 
 ## Prometheus / Gmail 알림
@@ -207,4 +212,4 @@ Prometheus와 Grafana에서도 확인할 수 있다.
 - 노드 재부팅 후에도 GHCR DNS와 HTTPS 검사가 성공하는지 확인한다.
 - PostGIS 이미지는 CI에서 `linux/arm64`, PostgreSQL 17, PostGIS 3.5를 smoke test한다.
 - DB 이미지 변경은 불변 digest로 검토한다.
-- prod PostGIS 승격은 backup/restore 리허설 뒤 별도 작업으로 진행한다.
+- prod의 다음 DB 이미지 변경도 최신 backup/restore 리허설과 불변 digest 검증 뒤 진행한다.

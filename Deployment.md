@@ -124,15 +124,14 @@ deploy/sealed-secrets.pub.pem      # Secret 암호화용 공개 인증서
 
 | 엔드포인트 | 용도 | 확인 항목 |
 | --- | --- | --- |
-| `GET /health` (dev) | App level 종합 상태 | Startup/readiness probe, DB + PostGIS + OCI Storage |
-| `GET /health` (prod) | App level 종합 상태 | Startup/readiness probe, DB + OCI Storage |
+| `GET /health` (dev/prod) | App level 종합 상태 | Startup/readiness probe, DB + PostGIS |
+| `GET /health/storage` (dev/prod) | Object Storage 진단 | OCI media bucket |
 | `GET /health/live` | Liveness probe | 프로세스 생존 |
 
 Kubernetes의 `startup`과 `readiness` probe는 `/health`, `liveness` probe는 `/health/live`를
-사용한다. 현재 dev `/health`는 `database`, `postgis`, `storage`를 함께 확인한다. 정상일 때
-`info.postgis`와 `details.postgis`에는 `status: "up"`과 설치 버전이 포함되며, PostGIS extension이
-없거나 버전 쿼리가 실패하면 `503`을 반환한다. prod는 PostGIS 승격 전이므로 기존
-`database`·`storage` 계약을 유지한다. `/health/live`는 두 환경 모두 외부 의존성과 무관하게
+사용한다. 두 환경의 `/health`는 `database`와 `postgis`를 확인하고, OCI media 진단은
+`/health/storage`에서 분리한다. PostGIS extension이 없거나 버전 쿼리가 실패하면 `503`을
+반환한다. `/health/live`는 두 환경 모두 외부 의존성과 무관하게
 프로세스 생존 여부만 확인한다.
 
 새 기능이 시작 의존성(DB 등)을 추가하면 `readiness`와 `/health` 기준도 함께 갱신한다.
@@ -216,11 +215,11 @@ mise run dev-api
 - PostgreSQL/PostGIS 이미지 pull, migration, backup, 노드 DNS와 DB 복구는
   [[PostGIS K3s Operations]] 런북을 따른다.
 - ArgoCD `dnd-viewer` 계정은 DND 앱과 로그만 read-only로 볼 수 있다.
-- dev 배포에서는 Sync operation의 `PreSync` 단계에서 `momo-api-migration` Hook이 성공했는지
+- dev/prod 배포에서는 Sync operation의 `PreSync` 단계에서 `momo-api-migration` Hook이 성공했는지
   확인한다. 성공한 Hook Job은 자동 삭제될 수 있으므로 Pod/Job 목록에 없으면 ArgoCD operation
   history에서 실행 결과와 로그를 확인한다.
-- dev 배포 후 `/health`가 `200 OK`이고 `database`, `postgis`, `storage`가 모두 `status: "up"`인지
-  확인한다. prod는 PostGIS 승격 전까지 `database`, `storage`를 확인한다.
+- 각 환경의 `/health`에서 `database`·`postgis`, `/health/storage`에서 `storage`가
+  모두 `status: "up"`인지 확인한다.
 - `ImagePullBackOff`, `CrashLoopBackOff`, PVC Pending, Secret 누락은 ArgoCD 상태와 이벤트를
   첨부해 인프라 관리자에게 전달한다.
 - 앱을 멈추려면 Deployment replica 또는 CronJob suspend를 Git PR로 변경한다. UI에서 Delete/Sync하지 않는다.
