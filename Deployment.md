@@ -151,41 +151,65 @@ rm secret.plain.yaml
 공개 인증서는 암호화만 가능하고 복호화는 불가하다. 실제 Secret 값은 k3s의 sealed-secrets controller만
 복호화한다.
 
-## 개발자의 dev DB 접근
+## 개발자 DB 접근
 
-cluster-admin kubeconfig는 인프라 관리자만 보유한다. 개발자가 dev 클러스터 DB에
-붙어야 할 때는 네임스페이스 한정 최소 권한 kubeconfig를 발급한다.
+cluster-admin kubeconfig와 애플리케이션 DB 자격증명은 인프라 관리자만 보유한다.
+클러스터 DB 접근은 목적에 따라 다음 두 경로를 분리한다.
 
-| 환경 | 정책 |
-| --- | --- |
-| dev | 제한 kubeconfig 발급 — DB 자격증명 Secret 읽기 + port-forward만 허용 |
-| prod | 직접 접근 불가 — 필요 시 인프라 관리자가 쿼리 대행 |
+| 목적 | 환경 | 정책 |
+| --- | --- | --- |
+| 테이블 조회 | dev / prod | 개발자별 DB read-only 계정 + 7일 kubeconfig |
+| 로컬 API를 클러스터 DB에 연결 | dev만 | `db-developer` 제한 kubeconfig |
+| 애플리케이션 DB 쓰기 또는 prod 운영 변경 | prod | 직접 권한 미발급, 인프라 관리자 수행 |
 
-dev RBAC(`db-developer`)은 `deploy/k8s/overlays/develop/db-access.yaml`에 정의되어
-있고, 허용 범위는 정확히 다음뿐이다.
+### 테이블 조회 전용 접근
 
-- `momo-postgres-auth` / `momo-statistics-postgres-auth` Secret 읽기
-- `pods/portforward` 생성 (port-forward 대상 해석에 필요한 조회 포함)
+`deploy/k8s/base/db-readonly-access.yaml`의 `db-reader` Role은
+`momo-postgres-0` Pod 조회와 port-forward만 허용한다. Pod 목록, Secret 읽기,
+다른 Pod port-forward, Kubernetes 쓰기 권한은 없다. 개발자별 ServiceAccount와
+RoleBinding을 Git에 추가해 토큰 사용자를 구분한다.
 
-발급 플로우(인프라 관리자):
+인프라 관리자는 다음 스크립트로 PostgreSQL read-only 역할과 전달 bundle을 발급한다.
 
 ```sh
-# 1. db-access.yaml이 develop에 머지되어 ArgoCD가 sync한 뒤
-bash scripts/make-db-kubeconfig.sh   # kubeconfig.db-developer.yaml 생성
-
-# 2. 생성된 파일을 안전한 채널로 전달 (commit/채팅 붙여넣기 금지)
+bash scripts/provision-db-reader.sh dev shname /secure/output/shname-dev
+bash scripts/provision-db-reader.sh prod shname /secure/output/shname-prod
 ```
 
-개발자 사용법:
+DB 역할에는 `CONNECT`, public schema `USAGE`, 기존·향후 테이블과 sequence의
+`SELECT`만 부여한다. 쓰기 권한, role/database 생성 권한, RLS 우회 권한은 없으며
+기본 트랜잭션은 read-only다. 스크립트가 로그인·SELECT 성공과 CREATE 거부를 실제로
+확인한 뒤 다음 파일을 0600 권한으로 만든다.
+
+- 환경별 short-lived kubeconfig (기본 7일)
+- 환경별 `.pgpass`
+- port-forward와 psql 사용법이 담긴 `README.txt`
+- 안전한 전달을 위한 `.tar.gz`
+
+bundle은 commit하거나 채팅에 붙여넣지 않고 승인된 암호화 채널로 전달한다.
+Tailscale은 전체 개인 tailnet 초대 대신 Kubernetes API가 있는 `atlas1` 장비만
+공유하며, 공유 링크와 DB bundle은 서로 다른 채널로 보낸다.
+
+### dev API 진단 접근
+
+로컬 API를 dev 클러스터 DB에 연결해야 할 때만 기존 `db-developer` kubeconfig를
+사용한다. 이 권한은 `deploy/k8s/overlays/develop/db-access.yaml`에 정의되어
+있으며, dev의 `momo-postgres-auth` / `momo-statistics-postgres-auth` Secret
+읽기와 DB port-forward에 필요한 조회만 허용한다. 단순 테이블 조회자에게는
+`db-developer` 파일을 전달하지 않는다.
 
 ```sh
+# 인프라 관리자
+bash scripts/make-db-kubeconfig.sh
+
+# 개발자
 export KUBECONFIG=$HOME/.kube/db-developer.yaml
-mise run cluster-check   # 접속 확인
-mise run dev-api         # 또는 mise run db-forward-dev
+mise run cluster-check
+mise run dev-api
 ```
 
-토큰 유출이 의심되면 `db-developer-token` Secret을 삭제·재생성해 전체 발급분을
-일괄 폐기할 수 있다. 구성원별 개별 발급이 필요하면 ServiceAccount를 분리한다.
+토큰 유출이 의심되면 해당 ServiceAccount를 삭제·재생성해 outstanding token을
+즉시 무효화하고, PostgreSQL 역할의 로그인을 중지하거나 역할을 삭제한다.
 
 ## 확인과 장애 전달
 
